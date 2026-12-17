@@ -73,6 +73,9 @@ class GameActivity : Activity(), GameInputSink {
     override fun dispatchKeyEvent(event: KeyEvent): Boolean =
         inputRouter.handleKeyEvent(event) || super.dispatchKeyEvent(event)
 
+    override fun dispatchTouchEvent(event: MotionEvent): Boolean =
+        inputRouter.handleMouseTouchEvent(event) || super.dispatchTouchEvent(event)
+
     override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean =
         inputRouter.handleGenericMotion(event) || super.dispatchGenericMotionEvent(event)
 

@@ -38,6 +38,28 @@ class InputRouter(context: Context, private val sink: GameInputSink) {
         return false
     }
 
+    fun handleMouseTouchEvent(event: MotionEvent): Boolean {
+        val isMouse = event.source and InputDevice.SOURCE_MOUSE == InputDevice.SOURCE_MOUSE
+        if (!isMouse || !accepts(InputMode.MOUSE)) return false
+        if (event.actionMasked != MotionEvent.ACTION_DOWN && event.actionMasked != MotionEvent.ACTION_UP) {
+            return false
+        }
+        val button = event.actionButton.takeIf { it != 0 } ?: buttonFromState(event.buttonState)
+        val action = mapMouseButton(button) ?: return false
+        val pressed = event.actionMasked == MotionEvent.ACTION_DOWN
+        sink.onGameInput(GameInputEvent(action, pressed, InputMode.MOUSE))
+        return true
+    }
+
+    private fun buttonFromState(state: Int): Int = when {
+        state and MotionEvent.BUTTON_PRIMARY != 0 -> MotionEvent.BUTTON_PRIMARY
+        state and MotionEvent.BUTTON_SECONDARY != 0 -> MotionEvent.BUTTON_SECONDARY
+        state and MotionEvent.BUTTON_TERTIARY != 0 -> MotionEvent.BUTTON_TERTIARY
+        state and MotionEvent.BUTTON_BACK != 0 -> MotionEvent.BUTTON_BACK
+        state and MotionEvent.BUTTON_FORWARD != 0 -> MotionEvent.BUTTON_FORWARD
+        else -> 0
+    }
+
     fun handleGenericMotion(event: MotionEvent): Boolean {
         val source = event.source
         val isMouse = source and InputDevice.SOURCE_MOUSE == InputDevice.SOURCE_MOUSE
