@@ -116,7 +116,7 @@ class HotkeySettingsActivity : Activity() {
             text = "$prefix\n$value"
             isAllCaps = false
             textSize = 11f
-            setOnClickListener(onClick)
+            setOnClickListener { onClick() }
         }
 
     private fun beginCapture(action: GameAction, device: Device) {
