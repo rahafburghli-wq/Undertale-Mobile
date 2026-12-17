@@ -59,15 +59,17 @@ class GameActivity : Activity(), GameInputSink {
         val playArea = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
-            setPadding(0, dp(20), 0, dp(12))
+            setPadding(0, dp(12), 0, dp(8))
         }
 
         val dpad = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
         }
+        // A proper three-row D-pad: up, left/right, down.
         dpad.addView(buttonRow(null, GameAction.UP, null))
-        dpad.addView(buttonRow(GameAction.LEFT, GameAction.DOWN, GameAction.RIGHT))
+        dpad.addView(buttonRow(GameAction.LEFT, null, GameAction.RIGHT))
+        dpad.addView(buttonRow(null, GameAction.DOWN, null))
         playArea.addView(dpad, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
 
         val actions = LinearLayout(this).apply {
