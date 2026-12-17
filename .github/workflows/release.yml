@@ -1,0 +1,84 @@
+name: Publish Android preview release
+
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - ".github/workflows/release.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Build and publish Android preview
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check out source and pinned runtime
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          fetch-depth: 0
+
+      - name: Check whether this release tag already exists
+        id: release_tag
+        env:
+          RELEASE_TAG: v0.1.0-alpha.1
+        run: |
+          if git ls-remote --exit-code --tags origin "refs/tags/$RELEASE_TAG" >/dev/null 2>&1; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Set up JDK 25
+        if: steps.release_tag.outputs.exists == 'false'
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "25"
+
+      - name: Set up Android SDK
+        if: steps.release_tag.outputs.exists == 'false'
+        uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools platforms;android-36 build-tools;36.0.0 cmake;3.22.1
+
+      - name: Apply Undertale Mobile branding and controls
+        if: steps.release_tag.outputs.exists == 'false'
+        run: python3 scripts/prepare_runtime.py
+
+      - name: Build Android APK
+        if: steps.release_tag.outputs.exists == 'false'
+        working-directory: vendor/Butterscotch/src/android/frontend
+        run: ./gradlew --no-daemon :app:assembleDebug -Porg.gradle.caching=true
+
+      - name: Publish GitHub release with APK
+        if: steps.release_tag.outputs.exists == 'false'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v0.1.0-alpha.1
+          target_commitish: ${{ github.sha }}
+          name: UNDERTALE Mobile v0.1.0-alpha.1 — Android Preview
+          prerelease: true
+          make_latest: false
+          body: |
+            ## Android preview build
+
+            This is an early Android preview of the UNDERTALE Mobile launcher/runtime integration.
+
+            ### Included
+            - Native Android GameMaker runner based on Butterscotch.
+            - Import flow for a legally obtained copy of a compatible GameMaker game.
+            - Customizable touch controls and physical input support.
+            - Entry point for the official UNDERTALE 10th Anniversary bonus-battle page.
+
+            ### Important
+            - This APK is a **debug/preview build**, not a signed production release.
+            - It does **not** include UNDERTALE's copyrighted game data. Import the complete game data from a copy you are legally entitled to use.
+            - Android compatibility must still be tested with the exact game version you import. Not every secret, save, music cue, route, or ending has been verified on Android.
+            - The 10th Anniversary option links to the official bonus battles; it is not a second full campaign.
+
+            This is an unofficial fan-made project and is not affiliated with or endorsed by Toby Fox or Fangamer.
+          files: vendor/Butterscotch/src/android/frontend/app/build/outputs/apk/debug/app-debug.apk
