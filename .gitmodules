@@ -1,0 +1,3 @@
+[submodule "vendor/Butterscotch"]
+  path = vendor/Butterscotch
+  url = https://github.com/ButterscotchRunner/Butterscotch.git
