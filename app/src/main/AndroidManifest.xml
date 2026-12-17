@@ -8,11 +8,18 @@
         android:usesCleartextTraffic="false">
 
         <activity
+            android:name=".TouchLayoutEditorActivity"
+            android:exported="false"
+            android:screenOrientation="sensor" />
+        <activity
+            android:name=".HotkeySettingsActivity"
+            android:exported="false"
+            android:screenOrientation="sensor" />
+        <activity
             android:name=".GameActivity"
             android:configChanges="keyboard|keyboardHidden|orientation|screenSize"
             android:exported="false"
             android:screenOrientation="sensorLandscape" />
-
         <activity
             android:name=".MainActivity"
             android:exported="true"

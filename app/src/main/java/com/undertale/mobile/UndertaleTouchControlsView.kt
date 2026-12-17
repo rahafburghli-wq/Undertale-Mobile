@@ -2,6 +2,7 @@ package com.undertale.mobile
 
 import android.content.Context
 import android.graphics.Canvas
+import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Typeface
 import android.util.AttributeSet
@@ -11,22 +12,20 @@ import kotlin.math.abs
 import kotlin.math.hypot
 import kotlin.math.min
 
-/**
- * Screenshot-inspired Undertale touch overlay:
- * a large floating joystick on the lower left and Z/X/C circles staggered on the right.
- * It draws above the game surface; no game artwork is bundled or redrawn here.
- */
+/** Floating mobile controls with independently persisted position, size, and opacity. */
 class UndertaleTouchControlsView @JvmOverloads constructor(
     context: Context,
     attrs: AttributeSet? = null
 ) : View(context, attrs) {
     var onActionChanged: ((GameAction, Boolean) -> Unit)? = null
 
-    private val outerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xB52B2B30.toInt() }
-    private val ringPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xA83A3A40.toInt() }
-    private val facePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xA944444B.toInt() }
+    private val styles = TouchControlId.entries.associateWith {
+        TouchLayoutSettings.load(context, it)
+    }
+
+    private val outerPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val innerPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val edgePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = 0x7B111115.toInt()
         style = Paint.Style.STROKE
         strokeWidth = dp(3f)
     }
@@ -35,7 +34,7 @@ class UndertaleTouchControlsView @JvmOverloads constructor(
         textAlign = Paint.Align.CENTER
         typeface = Typeface.create("sans-serif-black", Typeface.BOLD)
     }
-    private val joystickPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xC04A4A50.toInt() }
+    private val joystickPaint = Paint(Paint.ANTI_ALIAS_FLAG)
 
     private var joystickPointer = INVALID_POINTER
     private var joystickX = 0f
@@ -45,49 +44,64 @@ class UndertaleTouchControlsView @JvmOverloads constructor(
 
     private data class Circle(val x: Float, val y: Float, val radius: Float)
 
-    private fun joystickBase(): Circle {
-        val h = height.toFloat()
-        return Circle(width * 0.235f, h * 0.775f, h * 0.195f)
-    }
+    private fun style(id: TouchControlId) =
+        styles[id] ?: TouchLayoutSettings.defaultFor(id)
 
-    private fun actionCircles(): Map<GameAction, Circle> {
-        val h = height.toFloat()
-        val r = h * 0.087f
-        return mapOf(
-            GameAction.CONFIRM to Circle(width * 0.635f, h * 0.885f, r), // Z, lower-left
-            GameAction.CANCEL to Circle(width * 0.737f, h * 0.795f, r),  // X, middle
-            GameAction.MENU to Circle(width * 0.835f, h * 0.705f, r)     // C, upper-right
-        )
+    private fun circle(id: TouchControlId): Circle {
+        val s = style(id)
+        val minimum = min(width, height).toFloat()
+        val base = if (id == TouchControlId.JOYSTICK) 0.195f else 0.087f
+        return Circle(s.x * width, s.y * height, minimum * base * s.sizeScale)
     }
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
         drawJoystick(canvas)
-        drawActionButton(canvas, GameAction.CONFIRM, "Z")
-        drawActionButton(canvas, GameAction.CANCEL, "X")
-        drawActionButton(canvas, GameAction.MENU, "C")
+        drawActionButton(canvas, TouchControlId.CONFIRM, "Z", GameAction.CONFIRM)
+        drawActionButton(canvas, TouchControlId.CANCEL, "X", GameAction.CANCEL)
+        drawActionButton(canvas, TouchControlId.MENU, "C", GameAction.MENU)
+    }
+
+    private fun setAlphaColor(paint: Paint, color: Int, opacity: Int) {
+        val alpha = (Color.alpha(color) * opacity / 100f).toInt().coerceIn(0, 255)
+        paint.color = Color.argb(alpha, Color.red(color), Color.green(color), Color.blue(color))
     }
 
     private fun drawJoystick(canvas: Canvas) {
-        val base = joystickBase()
-        canvas.drawCircle(base.x, base.y, base.radius, outerPaint)
-        canvas.drawCircle(base.x, base.y, base.radius * 0.76f, ringPaint)
-        canvas.drawCircle(base.x, base.y, base.radius * 0.69f, edgePaint)
+        val c = circle(TouchControlId.JOYSTICK)
+        val alpha = style(TouchControlId.JOYSTICK).opacity
+        setAlphaColor(outerPaint, 0xFF2B2B30.toInt(), alpha)
+        setAlphaColor(innerPaint, 0xFF3A3A40.toInt(), alpha)
+        setAlphaColor(edgePaint, 0xFF111115.toInt(), alpha)
+        setAlphaColor(joystickPaint, 0xFF4A4A50.toInt(), alpha)
+        canvas.drawCircle(c.x, c.y, c.radius, outerPaint)
+        canvas.drawCircle(c.x, c.y, c.radius * 0.76f, innerPaint)
+        canvas.drawCircle(c.x, c.y, c.radius * 0.69f, edgePaint)
 
-        val knobX = if (joystickPointer == INVALID_POINTER) base.x else joystickX
-        val knobY = if (joystickPointer == INVALID_POINTER) base.y else joystickY
-        canvas.drawCircle(knobX, knobY, base.radius * 0.57f, joystickPaint)
-        canvas.drawCircle(knobX, knobY, base.radius * 0.57f, edgePaint)
+        val knobX = if (joystickPointer == INVALID_POINTER) c.x else joystickX
+        val knobY = if (joystickPointer == INVALID_POINTER) c.y else joystickY
+        canvas.drawCircle(knobX, knobY, c.radius * 0.57f, joystickPaint)
+        canvas.drawCircle(knobX, knobY, c.radius * 0.57f, edgePaint)
     }
 
-    private fun drawActionButton(canvas: Canvas, action: GameAction, label: String) {
-        val circle = actionCircles().getValue(action)
-        canvas.drawCircle(circle.x, circle.y, circle.radius, outerPaint)
-        canvas.drawCircle(circle.x, circle.y, circle.radius * 0.77f, facePaint)
-        canvas.drawCircle(circle.x, circle.y, circle.radius * 0.77f, edgePaint)
-        letterPaint.textSize = circle.radius * 0.92f
-        val baseline = circle.y - (letterPaint.ascent() + letterPaint.descent()) / 2f
-        canvas.drawText(label, circle.x, baseline, letterPaint)
+    private fun drawActionButton(
+        canvas: Canvas,
+        id: TouchControlId,
+        label: String,
+        action: GameAction
+    ) {
+        val c = circle(id)
+        val alpha = style(id).opacity
+        setAlphaColor(outerPaint, 0xFF2B2B30.toInt(), alpha)
+        setAlphaColor(innerPaint, 0xFF44444B.toInt(), alpha)
+        setAlphaColor(edgePaint, 0xFF111115.toInt(), alpha)
+        setAlphaColor(letterPaint, 0xFF303035.toInt(), alpha)
+        canvas.drawCircle(c.x, c.y, c.radius, outerPaint)
+        canvas.drawCircle(c.x, c.y, c.radius * 0.77f, innerPaint)
+        canvas.drawCircle(c.x, c.y, c.radius * 0.77f, edgePaint)
+        letterPaint.textSize = c.radius * 0.92f
+        val baseline = c.y - (letterPaint.ascent() + letterPaint.descent()) / 2f
+        canvas.drawText(label, c.x, baseline, letterPaint)
     }
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
@@ -97,55 +111,70 @@ class UndertaleTouchControlsView @JvmOverloads constructor(
                 val id = event.getPointerId(index)
                 val x = event.getX(index)
                 val y = event.getY(index)
-                val base = joystickBase()
-                val distance = hypot(x - base.x, y - base.y)
-                if (joystickPointer == INVALID_POINTER && distance <= base.radius * 1.18f) {
+
+                val joystick = circle(TouchControlId.JOYSTICK)
+                if (joystickPointer == INVALID_POINTER &&
+                    hypot(x - joystick.x, y - joystick.y) <= joystick.radius * 1.18f
+                ) {
                     joystickPointer = id
                     updateJoystick(x, y)
-                } else {
-                    val hit = actionCircles().entries
-                        .firstOrNull { (_, circle) -> hypot(x - circle.x, y - circle.y) <= circle.radius * 1.25f }
-                    if (hit != null) {
-                        buttonPointers[id] = hit.key
-                        onActionChanged?.invoke(hit.key, true)
-                    }
+                    invalidate()
+                    return true
                 }
-                invalidate()
-                return true
+
+                val hit = listOf(
+                    TouchControlId.CONFIRM to GameAction.CONFIRM,
+                    TouchControlId.CANCEL to GameAction.CANCEL,
+                    TouchControlId.MENU to GameAction.MENU
+                ).firstOrNull { (control, _) ->
+                    val c = circle(control)
+                    hypot(x - c.x, y - c.y) <= c.radius * 1.25f
+                }
+                if (hit != null) {
+                    buttonPointers[id] = hit.second
+                    onActionChanged?.invoke(hit.second, true)
+                    invalidate()
+                    return true
+                }
+                return hasActiveTouches()
             }
 
             MotionEvent.ACTION_MOVE -> {
                 for (i in 0 until event.pointerCount) {
-                    val id = event.getPointerId(i)
-                    if (id == joystickPointer) updateJoystick(event.getX(i), event.getY(i))
+                    if (event.getPointerId(i) == joystickPointer) {
+                        updateJoystick(event.getX(i), event.getY(i))
+                    }
                 }
                 invalidate()
-                return true
+                return hasActiveTouches()
             }
 
-            MotionEvent.ACTION_POINTER_UP, MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                val index = if (event.actionMasked == MotionEvent.ACTION_CANCEL) -1 else event.actionIndex
-                if (event.actionMasked == MotionEvent.ACTION_CANCEL) {
-                    releaseAll()
-                } else {
-                    val id = event.getPointerId(index)
-                    if (id == joystickPointer) {
-                        joystickPointer = INVALID_POINTER
-                        joystickX = 0f
-                        joystickY = 0f
-                        setDirections(emptySet())
-                    }
-                    buttonPointers.remove(id)?.let { onActionChanged?.invoke(it, false) }
+            MotionEvent.ACTION_POINTER_UP, MotionEvent.ACTION_UP -> {
+                val id = event.getPointerId(event.actionIndex)
+                val hadPointer = id == joystickPointer || buttonPointers.containsKey(id)
+                if (id == joystickPointer) {
+                    joystickPointer = INVALID_POINTER
+                    setDirections(emptySet())
                 }
+                buttonPointers.remove(id)?.let { onActionChanged?.invoke(it, false) }
+                invalidate()
+                return hadPointer || hasActiveTouches()
+            }
+
+            MotionEvent.ACTION_CANCEL -> {
+                releaseAll()
                 invalidate()
                 return true
             }
         }
-        return true
+        return hasActiveTouches()
     }
 
+    private fun hasActiveTouches() =
+        joystickPointer != INVALID_POINTER || buttonPointers.isNotEmpty()
+
     private fun updateJoystick(x: Float, y: Float) {
-        val base = joystickBase()
+        val base = circle(TouchControlId.JOYSTICK)
         val dx = x - base.x
         val dy = y - base.y
         val maxDistance = base.radius * 0.58f
